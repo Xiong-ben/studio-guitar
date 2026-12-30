@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>午后排练室 · 键盘吉他</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Full-screen Rehearsal Studio Backdrop -->
+  <div id="studio-scene" class="studio-scene" aria-hidden="true">
+    <img src="./studio-bg.jpg" alt="午后排练室" class="studio-bg-img" />
+    <div id="sun-shimmer" class="ambient-layer sun-shimmer"></div>
+    <div id="amp-glow" class="ambient-layer amp-glow"></div>
+    <div id="drum-glow" class="ambient-layer drum-glow"></div>
+    <div class="ambient-vignette"></div>
+  </div>
+
+  <!-- First-Person Close-Up Held Guitar Foreground Layer (body naturally extends down behind bottom dock & off right edge) -->
+  <section class="guitar-stage" aria-label="第一人称怀抱吉他">
+    <canvas id="guitar-canvas"></canvas>
+    <div class="guitar-hint-badge" id="guitar-hint-badge">
+      点指板上方 1–7 品号可夹变调夹 · 鼠标划弦可扫弦
+    </div>
+  </section>
+
+  <!-- Drag & Drop MIDI Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-card">
+      <div class="drop-title">松开鼠标导入 MIDI (.mid) 曲谱</div>
+      <div class="drop-sub">将自动解析音轨、匹配吉他音域并支持其余轨道自动伴奏</div>
+    </div>
+  </div>
+
+  <!-- Main Interactive Stage -->
+  <div class="app-shell">
+    <!-- Top Floating Studio Bar -->
+    <header class="top-bar glass-panel">
+      <div class="top-group">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-name">午后排练室</span>
+        </div>
+
+        <div class="segmented" id="mode-switch" role="tablist" aria-label="演奏模式">
+          <button class="seg-btn active" data-mode="melody">指弹旋律</button>
+          <button class="seg-btn" data-mode="chord">和弦扫弦</button>
+        </div>
+
+        <div class="segmented" id="guitar-switch" role="tablist" aria-label="吉他类型">
+          <button class="seg-btn active" data-guitar="acoustic">木吉他</button>
+          <button class="seg-btn" data-guitar="electric">电吉他</button>
+        </div>
+      </div>
+
+      <div class="top-group top-center">
+        <select id="song-select" class="studio-select" title="选择曲目"></select>
+        <button id="btn-import" class="studio-btn accent-btn">+ 导歌 / 写谱</button>
+      </div>
+
+      <div class="top-group">
+        <div class="drum-wrap" title="右前方架子鼓伴奏">
+          <span class="mini-label">鼓点</span>
+          <select id="drum-select" class="studio-select compact">
+            <option value="off">关闭</option>
+            <option value="metronome">节拍器</option>
+            <option value="lofi">Lo-fi 轻鼓</option>
+            <option value="folk">民谣节奏</option>
+          </select>
+        </div>
+
+        <button id="btn-record" class="studio-btn rec-btn" title="录制并导出 WAV">
+          <span class="rec-dot"></span>
+          <span id="rec-label">录音</span>
+        </button>
+
+        <div id="rec-result" class="rec-result hidden">
+          <button id="btn-rec-play" class="mini-icon-btn" title="试听录音">▶</button>
+          <a id="btn-rec-download" class="mini-icon-btn" download="studio-guitar.wav" title="下载 WAV">↓WAV</a>
+        </div>
+
+        <button id="btn-help" class="studio-btn icon-only" title="键位与使用说明">?</button>
+      </div>
+    </header>
+
+    <!-- Upper-Mid Translucent Scrolling Score Ribbon -->
+    <section class="score-ribbon glass-panel" aria-label="跟弹谱面">
+      <div class="score-controls">
+        <div class="ctrl-left">
+          <button id="btn-play" class="studio-btn primary-btn">▶ 开始跟弹</button>
+          <button id="btn-restart" class="studio-btn" title="从头开始">↺</button>
+          <button id="btn-demo" class="studio-btn" title="自动示范演奏一遍">示范</button>
+
+          <label class="toggle-chip" title="没按对当前音符时自动暂停等你">
+            <input type="checkbox" id="chk-wait" checked />
+            <span>等我按对再走</span>
+          </label>
+
+          <label class="toggle-chip" id="wrap-accomp" title="播放导入 MIDI 的伴奏轨">
+            <input type="checkbox" id="chk-accomp" checked />
+            <span>伴奏轨</span>
+          </label>
+
+          <label class="toggle-chip hidden" id="wrap-auto-strum" title="切换和弦时自动向下轻扫一次">
+            <input type="checkbox" id="chk-auto-strum" />
+            <span>换和弦轻扫</span>
+          </label>
+        </div>
+
+        <div class="ctrl-right">
+          <div class="segmented small" id="layout-switch">
+            <button class="seg-btn active" data-layout="jianpu">三排简谱</button>
+            <button class="seg-btn" data-layout="chromatic">黑白全音</button>
+          </div>
+
+          <div class="speed-box">
+            <span class="mini-label">倍速</span>
+            <select id="speed-select" class="studio-select compact">
+              <option value="0.5">0.5x</option>
+              <option value="0.75">0.75x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+            </select>
+          </div>
+
+          <div class="song-meta">
+            <span id="meta-status" class="status-pill">自由演奏中</span>
+            <span id="meta-progress" class="progress-text">0 / 0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-stage">
+        <canvas id="guide-canvas"></canvas>
+        <div id="hit-feedback" class="hit-feedback"></div>
+      </div>
+    </section>
+
+    <!-- Middle Open Studio Breathing Space (lets user enjoy the sunlit studio window & gear) -->
+    <div class="studio-window-space">
+      <div id="now-playing-toast" class="now-playing-toast hidden"></div>
+    </div>
+
+    <!-- Bottom Dock: Left Pedalboard & Capo | Right Interactive Keyboard Map -->
+    <footer class="bottom-dock">
+      <!-- Capo & Stompbox Pedalboard -->
+      <div class="pedalboard glass-panel">
+        <div class="capo-box">
+          <div class="pedal-title">CAPO 变调夹</div>
+          <div class="capo-stepper">
+            <button id="capo-down" class="step-btn">−</button>
+            <div class="capo-val"><span id="capo-num">0</span><small>品</small></div>
+            <button id="capo-up" class="step-btn">+</button>
+          </div>
+          <div class="capo-sub" id="capo-key-hint">原调 E-A-D-G-B-E</div>
+        </div>
+
+        <div class="pedals-row">
+          <div class="pedal" id="pedal-drive" data-fx="drive">
+            <div class="pedal-head">
+              <span class="pedal-led" id="led-drive"></span>
+              <span class="pedal-name">DRIVE 过载</span>
+            </div>
+            <input type="range" id="knob-drive" class="pedal-slider" min="0.08" max="1" step="0.02" value="0.38" />
+            <button class="footswitch" id="sw-drive">开关</button>
+          </div>
+
+          <div class="pedal" id="pedal-delay" data-fx="delay">
+            <div class="pedal-head">
+              <span class="pedal-led" id="led-delay"></span>
+              <span class="pedal-name">DELAY 延迟</span>
+            </div>
+            <input type="range" id="knob-delay" class="pedal-slider" min="0.05" max="0.65" step="0.02" value="0.28" />
+            <button class="footswitch" id="sw-delay">开关</button>
+          </div>
+
+          <div class="pedal active" id="pedal-reverb" data-fx="reverb">
+            <div class="pedal-head">
+              <span class="pedal-led on" id="led-reverb"></span>
+              <span class="pedal-name">REVERB 混响</span>
+            </div>
+            <input type="range" id="knob-reverb" class="pedal-slider" min="0.05" max="0.7" step="0.02" value="0.26" />
+            <button class="footswitch" id="sw-reverb">开关</button>
+          </div>
+
+          <div class="pedal always-on" id="pedal-tone">
+            <div class="pedal-head">
+              <span class="pedal-led on"></span>
+              <span class="pedal-name">TONE 音色</span>
+            </div>
+            <input type="range" id="knob-tone" class="pedal-slider" min="0.1" max="1" step="0.02" value="0.74" title="音色明亮度" />
+            <div class="tone-vol-stack">
+              <span class="mini-label">主音量</span>
+              <input type="range" id="knob-vol" class="pedal-slider mini" min="0.1" max="1" step="0.02" value="0.85" title="主音量" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Keyboard Map -->
+      <div class="keyboard-dock glass-panel" id="keyboard-dock">
+        <!-- Rendered dynamically by app.js for Melody Mode (Jianpu / Chromatic) or Chord Mode -->
+      </div>
+    </footer>
+  </div>
+
+  <!-- Import / Song Editor Modal -->
+  <div id="import-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <h3>导入曲谱 / 自定义曲库</h3>
+        <button id="btn-close-import" class="mini-icon-btn">✕</button>
+      </div>
+
+      <div class="modal-tabs" id="import-tabs">
+        <button class="tab-btn active" data-tab="midi">拖入 MIDI (.mid)</button>
+        <button class="tab-btn" data-tab="jianpu">粘贴数字简谱</button>
+        <button class="tab-btn" data-tab="chord">编写和弦走向</button>
+        <button class="tab-btn" data-tab="manage">管理本地曲谱</button>
+      </div>
+
+      <!-- Tab 1: MIDI -->
+      <div class="tab-pane active" id="pane-midi">
+        <div id="midi-dropzone" class="midi-dropzone">
+          <input type="file" id="midi-file-input" accept=".mid,.midi" hidden />
+          <div class="dz-main">点击选择 `.mid` 文件，或直接把文件拖到这里</div>
+          <div class="dz-sub">纯浏览器本地解析，自动挑出主旋律并保留其余轨道当伴奏</div>
+        </div>
+
+        <div id="midi-config" class="midi-config hidden">
+          <div class="form-row">
+            <label>主旋律轨道</label>
+            <select id="midi-track-select" class="studio-select full"></select>
+          </div>
+          <label class="toggle-chip">
+            <input type="checkbox" id="midi-auto-transpose" checked />
+            <span>自动移调到最少黑键的吉他舒适音域（推荐）</span>
+          </label>
+          <div id="midi-preview-info" class="info-note"></div>
+          <button id="btn-midi-confirm" class="studio-btn primary-btn full-w">加载这首 MIDI 开始跟弹</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: Jianpu -->
+      <div class="tab-pane" id="pane-jianpu">
+        <div class="form-grid">
+          <div class="form-row">
+            <label>曲名</label>
+            <input type="text" id="jp-title" class="studio-input" placeholder="例如：晴天前奏" />
+          </div>
+          <div class="form-row small-col">
+            <label>速度 BPM</label>
+            <input type="number" id="jp-bpm" class="studio-input" value="92" min="45" max="180" />
+          </div>
+        </div>
+        <div class="syntax-help">
+          格式说明：<code>1–7</code> 中音，<code>+1</code> 或 <code>(1)</code> 高音，<code>-1</code> 或 <code>[1]</code> 低音，<code>#4</code> 升半音，<code>-</code> 延长一拍，<code>/</code> 半拍，<code>0</code> 休止
+        </div>
+        <textarea id="jp-text" class="studio-textarea" rows="5" placeholder="例如：3 5 +1 +2 | +3 +2 +1 5 | 6 5 4 3 | 2 - - -"></textarea>
+        <div class="modal-actions">
+          <button id="btn-jp-sample" class="studio-btn">填入示例</button>
+          <button id="btn-jp-save" class="studio-btn primary-btn">保存并开始弹</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Chord Sheet -->
+      <div class="tab-pane" id="pane-chord">
+        <div class="form-grid">
+          <div class="form-row">
+            <label>曲名</label>
+            <input type="text" id="ch-title" class="studio-input" placeholder="例如：夏日民谣练习" />
+          </div>
+          <div class="form-row small-col">
+            <label>速度 BPM</label>
+            <input type="number" id="ch-bpm" class="studio-input" value="86" min="48" max="160" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>右手伴奏型</label>
+          <select id="ch-pattern" class="studio-select full">
+            <option value="arp-5323">抒情指弹分解（根音-3-2-3-1-3-2-3）</option>
+            <option value="strum-folk">民谣轻快扫弦（↓  ↓↑  ↑↓↑）</option>
+            <option value="strum-rock">摇滚过载扫弦（↓ × ↓↑ × ↑）</option>
+          </select>
+        </div>
+        <div class="syntax-help">
+          支持和弦：<code>C G Am Em F Dm E E7 G7 D D7 A A7 Bm F#m Cadd9 Am7 Em7 Cmaj7 Fmaj7 Dm7 Bb Fm</code>，用空格或 <code>|</code> 分隔
+        </div>
+        <textarea id="ch-text" class="studio-textarea" rows="3" placeholder="例如：C | G | Am | Em | F | C | Dm | G"></textarea>
+        <div class="modal-actions">
+          <button id="btn-ch-sample" class="studio-btn">填入示例</button>
+          <button id="btn-ch-save" class="studio-btn primary-btn">保存并切到和弦模式</button>
+        </div>
+      </div>
+
+      <!-- Tab 4: Manage Local Songs -->
+      <div class="tab-pane" id="pane-manage">
+        <div id="custom-songs-list" class="custom-list"></div>
+      </div>
+
+      <div id="import-error" class="error-msg hidden"></div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card glass-panel compact-modal">
+      <div class="modal-header">
+        <h3>排练室键盘吉他 · 快捷指南</h3>
+        <button id="btn-close-help" class="mini-icon-btn">✕</button>
+      </div>
+      <div class="help-body">
+        <div class="help-block">
+          <h4>1. 指弹旋律模式</h4>
+          <ul>
+            <li><b>三排简谱（默认）</b>：<code>Q–U</code> 高音 1–7，<code>A–J</code> 中音 1–7，<code>Z–M</code> 低音 1–7；按住 <code>Shift</code> 弹升半音 <code>#</code>。</li>
+            <li><b>黑白全音模式</b>：可在谱面右上角一键切换，适合含较多升降号的 MIDI 原调曲目。</li>
+            <li><code>Space（空格）</code>：轻触琴弦止音 / 切音。</li>
+          </ul>
+        </div>
+        <div class="help-block">
+          <h4>2. 和弦扫弦模式</h4>
+          <ul>
+            <li><b>左手选和弦</b>：<code>Q W E R A S D F</code> 一键切换当前曲目的 8 个和弦，指板实时显示按法。</li>
+            <li><b>右手拨 6 根弦</b>：<code>U</code>(6弦) <code>I</code>(5弦) <code>O</code>(4弦) <code>J</code>(3弦) <code>K</code>(2弦) <code>L</code>(1弦)。</li>
+            <li><b>右手扫弦与切音</b>：<code>空格</code> 或 <code>↓</code> 向下扫弦，<code>回车</code> 或 <code>↑</code> 向上扫弦，<code>M</code> 或 <code>→</code> 切音闷音。</li>
+          </ul>
+        </div>
+        <div class="help-block">
+          <h4>3. 排练室小彩蛋</h4>
+          <ul>
+            <li>直接用鼠标在下方吉他的 6 根琴弦上划动也能真实扫弦。</li>
+            <li>把任意 <code>.mid</code> 文件拖到页面任意处即可导入；打开右上角“鼓点”会联动右前方亚克力板里的架子鼓。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./audio-engine.js"></script>
+  <script src="./midi-parser.js"></script>
+  <script src="./songs.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

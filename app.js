@@ -64,9 +64,9 @@
     }
   ];
 
-  // Layout 2: Chromatic 2-octave piano-style keys (C4..E5 upper + C3..B3 lower with all sharps)
+  // Layout 2: Chromatic 2.5-octave piano-style keys (C4..G5 upper + C3..B3 lower with all sharps)
   const CHROMATIC_KEYS = [
-    // Upper octave (C4..E5)
+    // Upper octave (C4..G5)
     { code: 'KeyQ', char: 'Q', label: 'C4', midi: 60, black: false, row: 0 },
     { code: 'Digit2', char: '2', label: 'C#', midi: 61, black: true, row: 0 },
     { code: 'KeyW', char: 'W', label: 'D4', midi: 62, black: false, row: 0 },
@@ -84,6 +84,9 @@
     { code: 'KeyO', char: 'O', label: 'D5', midi: 74, black: false, row: 0 },
     { code: 'Digit0', char: '0', label: 'D#5', midi: 75, black: true, row: 0 },
     { code: 'KeyP', char: 'P', label: 'E5', midi: 76, black: false, row: 0 },
+    { code: 'BracketLeft', char: '[', label: 'F5', midi: 77, black: false, row: 0 },
+    { code: 'Equal', char: '=', label: 'F#5', midi: 78, black: true, row: 0 },
+    { code: 'BracketRight', char: ']', label: 'G5', midi: 79, black: false, row: 0 },
     // Lower octave (C3..B3)
     { code: 'KeyZ', char: 'Z', label: 'C3', midi: 48, black: false, row: 1 },
     { code: 'KeyS', char: 'S', label: 'C#3', midi: 49, black: true, row: 1 },
@@ -244,10 +247,10 @@
       if (wrapped !== midi) return getKeyHintForMidi(wrapped);
       return { code: 'KeyA', label: 'A', degree: '1', needShift: false, color: '#f2b75b' };
     } else {
-      // Chromatic layout (C3=48 .. E5=76)
+      // Chromatic layout (C3=48 .. G5=79)
       let m = midi;
       while (m < 48) m += 12;
-      while (m > 76) m -= 12;
+      while (m > 79) m -= 12;
       const found = CHROMATIC_KEYS.find((k) => k.midi === m);
       if (found) {
         return {
@@ -648,13 +651,13 @@
         const upper = CHROMATIC_KEYS.filter((k) => k.row === 0);
         const lower = CHROMATIC_KEYS.filter((k) => k.row === 1);
         const buildRow = (arr, tag) =>
-          `<div class="kb-row"><span class="kb-row-tag">${tag}</span>` +
+          `<div class="kb-row chromatic-row"><span class="kb-row-tag">${tag}</span>` +
           arr.map((k) => `<button class="kb-key ${k.black ? 'black-key' : ''}" data-code="${k.code}" data-midi="${k.midi}">
             <span class="k-char">${k.char}</span>
             <span class="k-note">${k.label}</span>
           </button>`).join('') + `</div>`;
         keyboardDock.innerHTML = buildRow(upper, '中高') + buildRow(lower, '低音') +
-          `<div class="kb-footer-tip"><span>完整半音排布，适合含升降号的原调 MIDI</span><span><b>空格</b> = 止音</span></div>`;
+          `<div class="kb-footer-tip"><span>完整半音排布（C3–G5，含 [ F5 / = F#5 / ] G5）</span><span><b>空格</b> = 止音</span></div>`;
       }
 
       // Mouse click bindings

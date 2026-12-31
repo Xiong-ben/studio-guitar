@@ -748,6 +748,33 @@ html, body {
   padding: 0 5px;
 }
 
+.kb-row.chromatic-row {
+  gap: 3px;
+}
+
+.kb-row.chromatic-row .kb-key {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 3px;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.05;
+}
+
+.kb-row.chromatic-row .kb-key.black-key {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 2px;
+}
+
+.kb-row.chromatic-row .kb-key .k-char {
+  font-size: 11px;
+}
+
+.kb-row.chromatic-row .kb-key .k-note {
+  font-size: 8.5px;
+}
+
 .kb-key.target {
   border-color: #ffd384;
   background: linear-gradient(180deg, rgba(242, 183, 91, 0.42), rgba(186, 122, 38, 0.34));

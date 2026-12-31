@@ -156,6 +156,7 @@
     // Pressed keyboard codes
     pressedCodes: new Set(),
     shiftDown: false,
+    shiftLatch: false,
 
     // Visual guitar string vibrations (6 strings)
     strings: Array.from({ length: 6 }, () => ({
@@ -236,7 +237,7 @@
       for (const row of JIANPU_ROWS) {
         for (const k of row.keys) {
           if (k.midi + 1 === midi) {
-            return { code: k.code, label: '⇧' + k.char, degree: '#' + k.degree, needShift: true, color: '#e57a62' };
+            return { code: k.code, label: 'Shift+' + k.char, baseChar: k.char, degree: '#' + k.degree, needShift: true, color: '#e57a62' };
           }
         }
       }
@@ -429,6 +430,11 @@
         state.songTime = target.time + 0.01;
       }
       advanceTarget(Math.abs(dt) < 0.14 ? '完美 ✦' : '命中 ✓');
+    } else if (state.isWaitingForInput && state.layout === 'jianpu') {
+      const hint = getKeyHintForMidi(target.midi);
+      if (hint.needShift && ((playedMidi + 1) % 12 === target.midi % 12)) {
+        triggerHitFeedback(`请按住 Shift + ${hint.baseChar}`);
+      }
     }
   }
 
@@ -528,12 +534,18 @@
 
   // ========== Keyboard Input Handling ==========
   window.addEventListener('keydown', (e) => {
-    // Ignore typing inside input/textarea
-    const tag = document.activeElement && document.activeElement.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // Only ignore keyboard play when typing in text/number fields or when import modal is open
+    const active = document.activeElement;
+    const tag = active && active.tagName;
+    const inputType = tag === 'INPUT' ? (active.type || 'text').toLowerCase() : '';
+    const isTextEntry = tag === 'TEXTAREA' || tag === 'SELECT' ||
+      (tag === 'INPUT' && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(inputType));
+    const modalEl = $('import-modal');
+    if (isTextEntry || (modalEl && !modalEl.classList.contains('hidden'))) return;
 
-    if (e.key === 'Shift') {
+    if (e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       state.shiftDown = true;
+      updateKeyboardHighlights();
       return;
     }
     if (e.repeat) return;
@@ -546,13 +558,25 @@
         performChoke();
         return;
       }
+      if (code === 'ArrowUp' && state.isWaitingForInput && state.layout === 'jianpu') {
+        const target = getCurrentTargetEvent();
+        const hint = target ? getKeyHintForMidi(target.midi) : null;
+        if (hint && hint.needShift) {
+          e.preventDefault();
+          triggerHitFeedback(`需按住 Shift + ${hint.baseChar}`);
+          return;
+        }
+      }
       if (state.layout === 'jianpu') {
         for (const row of JIANPU_ROWS) {
           const found = row.keys.find((k) => k.code === code);
           if (found) {
             e.preventDefault();
             state.pressedCodes.add(code);
-            const midi = found.midi + (state.shiftDown ? 1 : 0);
+            // Always trust native e.shiftKey (works reliably under Windows Chinese IME)
+            const useSharp = !!(e.shiftKey || state.shiftDown || state.shiftLatch);
+            state.shiftLatch = false;
+            const midi = found.midi + (useSharp ? 1 : 0);
             playMelodyMidi(midi);
             updateKeyboardHighlights();
             return;
@@ -612,8 +636,9 @@
   });
 
   window.addEventListener('keyup', (e) => {
-    if (e.key === 'Shift') {
-      state.shiftDown = false;
+    if (e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      state.shiftDown = !!e.shiftKey;
+      updateKeyboardHighlights();
       return;
     }
     const code = e.code;
@@ -627,6 +652,7 @@
   window.addEventListener('blur', () => {
     state.pressedCodes.clear();
     state.shiftDown = false;
+    state.shiftLatch = false;
     updateKeyboardHighlights();
   });
 
@@ -645,8 +671,16 @@
           }
           html += `</div>`;
         }
-        html += `<div class="kb-footer-tip"><span>按住 <b>Shift</b> + 任意键 = 升半音 (#)</span><span><b>空格</b> = 轻触琴弦止音</span></div>`;
+        html += `<div class="kb-footer-tip"><button type="button" id="btn-shift-latch" class="shift-latch-btn" title="点击后再点任意键可升半音，或直接按住键盘 Shift">Shift 升半音 (#)</button><span>按住 <b>Shift</b> + 键 = #（升半音），或切右上角“黑白全音”单键直弹</span><span><b>空格</b> = 止音</span></div>`;
         keyboardDock.innerHTML = html;
+        const latchBtn = $('btn-shift-latch');
+        if (latchBtn) {
+          latchBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            state.shiftLatch = !state.shiftLatch;
+            updateKeyboardHighlights();
+          });
+        }
       } else {
         const upper = CHROMATIC_KEYS.filter((k) => k.row === 0);
         const lower = CHROMATIC_KEYS.filter((k) => k.row === 1);
@@ -664,7 +698,9 @@
       keyboardDock.querySelectorAll('.kb-key').forEach((btn) => {
         btn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          const midi = parseInt(btn.dataset.midi, 10) + (state.shiftDown ? 1 : 0);
+          const useSharp = state.layout === 'jianpu' && !!(e.shiftKey || state.shiftDown || state.shiftLatch);
+          state.shiftLatch = false;
+          const midi = parseInt(btn.dataset.midi, 10) + (useSharp ? 1 : 0);
           const code = btn.dataset.code;
           state.pressedCodes.add(code);
           playMelodyMidi(midi);
@@ -754,6 +790,11 @@
         btn.classList.toggle('pressed', state.pressedCodes.has(code));
         btn.classList.toggle('target', !!(targetHint && targetHint.code === code));
       });
+      const latchBtn = $('btn-shift-latch');
+      if (latchBtn) {
+        latchBtn.classList.toggle('active', !!(state.shiftDown || state.shiftLatch));
+        latchBtn.classList.toggle('target', !!(targetHint && targetHint.needShift));
+      }
     } else {
       keyboardDock.querySelectorAll('.chord-pad').forEach((btn) => {
         const c = btn.dataset.chord;
@@ -886,7 +927,7 @@
         ctx.fill();
 
         // Main key capsule
-        const boxW = hint.needShift ? 56 : 44;
+        const boxW = hint.needShift ? 78 : 44;
         ctx.fillStyle = isCurrent ? '#ffd384' : 'rgba(34, 26, 20, 0.92)';
         ctx.strokeStyle = isCurrent ? '#fff4d6' : hint.color;
         ctx.lineWidth = isCurrent ? 2.2 : 1.5;
@@ -896,14 +937,14 @@
 
         // Key letter + Jianpu degree
         ctx.fillStyle = isCurrent ? '#1e140b' : '#fff6e8';
-        ctx.font = '700 12.5px "Segoe UI", sans-serif';
+        ctx.font = hint.needShift ? '700 11px "Segoe UI", sans-serif' : '700 12.5px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(hint.label, x - 4 + boxW * 0.35, laneY);
+        ctx.fillText(hint.label, x - 4 + (hint.needShift ? boxW * 0.36 : boxW * 0.35), laneY);
 
         ctx.fillStyle = isCurrent ? '#4f3210' : hint.color;
         ctx.font = '600 10.5px "Segoe UI", sans-serif';
-        ctx.fillText(hint.degree, x - 4 + boxW * 0.76, laneY);
+        ctx.fillText(hint.degree, x - 4 + (hint.needShift ? boxW * 0.80 : boxW * 0.76), laneY);
 
         ctx.restore();
       }
@@ -2450,7 +2491,7 @@
     showToast._t = setTimeout(() => el.classList.add('hidden'), 3200);
   }
 
-  // Prevent focused buttons/selects from hijacking Space/Enter during guitar play
+  // Prevent focused buttons/selects/checkboxes/sliders from hijacking guitar keyboard play
   document.addEventListener('click', (e) => {
     if (e.target && e.target.closest('button')) {
       e.target.closest('button').blur();
@@ -2458,6 +2499,10 @@
   });
   document.querySelectorAll('select').forEach((sel) => {
     sel.addEventListener('change', () => sel.blur());
+  });
+  document.querySelectorAll('input[type="checkbox"], input[type="range"]').forEach((el) => {
+    el.addEventListener('change', () => el.blur());
+    el.addEventListener('pointerup', () => el.blur());
   });
 
   // ========== Boot ==========

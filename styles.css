@@ -805,9 +805,35 @@ html, body {
 .kb-footer-tip {
   display: flex;
   justify-content: center;
-  gap: 14px;
+  align-items: center;
+  gap: 12px;
   font-size: 10.5px;
   color: var(--text-muted);
+}
+
+.shift-latch-btn {
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(229, 122, 98, 0.45);
+  background: rgba(229, 122, 98, 0.14);
+  color: #f6efe4;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.shift-latch-btn.target {
+  border-color: #ffd384;
+  background: rgba(242, 183, 91, 0.34);
+  color: #fff6e4;
+  box-shadow: 0 0 10px rgba(242, 183, 91, 0.55);
+}
+
+.shift-latch-btn.active {
+  border-color: #ff9c84;
+  background: linear-gradient(180deg, #e57a62, #c4563f);
+  color: #fff;
 }
 
 /* Chord Mode Keyboard Layout */
